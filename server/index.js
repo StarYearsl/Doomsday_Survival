@@ -22,7 +22,11 @@ app.get("/api/catalog", (_req, res) => {
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 16 * 1024 });
-const room = attachRoom(wss);
+const room = attachRoom(wss, {saveFile:process.env.WORLD_FILE || "saves/world.bin"});
+for (const signal of ["SIGINT","SIGTERM"]) process.once(signal, () => {
+  room.save();
+  process.exit(0);
+});
 setInterval(room.tick, TICK_MS);
 setInterval(room.heartbeat, 30000).unref();
 

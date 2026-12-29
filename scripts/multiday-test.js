@@ -5,7 +5,7 @@ import { TILE, isWalkable, mulberry32, neighbors } from "../server/world.js";
 import { attackTarget } from "../shared/combat.js";
 import { HOUSING, STAT_LIMITS, perSecond, survivalCost, ticks, totalCount } from "../shared/balance.js";
 
-process.env.DAY_SECONDS = "120";
+process.env.DAY_SECONDS = "300";
 process.env.NIGHT_SECONDS = "60";
 const { Game } = await import("../server/game.js");
 
@@ -26,10 +26,10 @@ function start(count) {
 function supplyRun(game, p, reserved) {
   const door = p.houseState.door;
   const queue = [{ ...door, steps:0 }], seen = new Set([door.x + "," + door.y]);
-  const cost = survivalCost(eras.major[game.majorIndex], 180);
+  const cost = survivalCost(eras.major[game.majorIndex], 360);
   const water = Math.max(0, Math.ceil((cost.thirst + 50 - p.thirst) / itemById.bottle_water.thirst)
     - totalCount(p.inventory, "dirty_water") - totalCount(p.inventory, "bottle_water"));
-  const left = { [TILE.FOREST]:2, [TILE.BERRIES]:2, [TILE.STONE]:1, [TILE.WATER]:water ? 1 : 0 };
+  const left = { [TILE.FOREST]:3, [TILE.BERRIES]:4, [TILE.STONE]:1, [TILE.WATER]:water ? 1 : 0 };
   const route = [];
   for (const here of queue) {
     if (here.steps >= 16 || Object.values(left).every(n => !n)) break;
@@ -108,7 +108,7 @@ test("six survivors can provision and defend their own lots through a full era c
     const reserved = new Set();
     const routes = players.map(p => supplyRun(game, p, reserved));
     for (const p of players) {
-      while ((p.points || p.statPoints.strength) && p.stats.strength < STAT_LIMITS.strength) {
+      while (p.statPoints.strength && p.stats.strength < STAT_LIMITS.strength) {
         game.handle(p.id, {type:"skill",stat:"strength"});
       }
       for (const item of [...p.inventory]) {
@@ -116,7 +116,7 @@ test("six survivors can provision and defend their own lots through a full era c
         if (recipe && !p.recipes.includes(recipe)) game.useItem(p,item.uid);
       }
     }
-    for (let step = 0; step < ticks(180); step++) {
+    for (let step = 0; step < ticks(360); step++) {
       if (step % ticks(0.2) === 0) {
         for (const [index,p] of players.entries()) {
           if (!game.isNight) gather(game, p, routes[index]);
@@ -133,8 +133,8 @@ test("six survivors can provision and defend their own lots through a full era c
           assert.ok(p.alive && p.hunger > 0 && p.thirst > 0, [p.identityId, i+1, step, p.lastDamage].join(" "));
         }
       }
-      if (step === ticks(120) - 1) {
-        assert.equal(game.minorIndex, (i+1) % eras.minor.length);
+      if (step === ticks(300) - 1) {
+        assert.equal(game.minorIndex, i % eras.minor.length);
         assert.ok(game.isNight && routes.every(route => !route.length));
         assert.ok(players.every(p => game.inSafeZone(p)));
       }
@@ -151,7 +151,7 @@ test("six survivors can provision and defend their own lots through a full era c
 test("a spectator cannot earn later dawns or keep a trade and team alive", () => {
   const game = start(3);
   const [a,b,c] = game.players.values();
-  game.tick = ticks(180) - 1;
+  game.tick = ticks(360) - 1;
   const invite = (action, data = {}) => game.handle(a.id, {type:"social",action,target:b.id,...data});
   invite("team");
   game.handle(b.id, {type:"social",action:"accept",id:game.offers[0].id});
@@ -163,7 +163,8 @@ test("a spectator cannot earn later dawns or keep a trade and team alive", () =>
   game.monsters = [];
   a.hp = 1;
   a.hunger = 0;
-  const points = [a.points,b.points];
+  const total = p => Object.values(p.statPoints).reduce((x,y)=>x+y);
+  const points = [total(a),total(b)];
   game.update();
   assert.equal(game.phase, "playing");
   assert.equal(game.day, 2);
@@ -171,6 +172,6 @@ test("a spectator cannot earn later dawns or keep a trade and team alive", () =>
   assert.equal(a.team, null);
   assert.equal(b.team, null);
   assert.deepEqual(game.offers, []);
-  assert.deepEqual([a.points,b.points], [points[0],points[1]+1]);
+  assert.deepEqual([total(a),total(b)], [points[0],points[1]+1]);
   assert.deepEqual(game.snapshot().payload.players.map(p => p.survivedNights), [0,1,1]);
 });

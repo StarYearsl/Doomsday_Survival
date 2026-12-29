@@ -1,5 +1,7 @@
+import { persistence } from "./save.js";
+import { settle, canStand } from "./world.js";
 import crypto from "node:crypto";
-import { ClientMsg, DELTA_PROTOCOL, Phase, ServerMsg } from "../shared/protocol.js";
+import { MAX_PLAYERS, ClientMsg, DELTA_PROTOCOL, Phase, ServerMsg } from "../shared/protocol.js";
 import { perSecond } from "../shared/balance.js";
 import { Game } from "./game.js";
 import { createDeltaEncoder } from "./sync.js";
@@ -41,11 +43,12 @@ export function attachRoom(wss, options) {
       // A living player can disconnect between ticks. Send the final score
       // before anyone can request a restart in response to the end event.
       encodeDelta = null;
+      for (const [ws,c] of clients) if (c.setup) ws.close(1000,"world ended");
       publishSnapshot();
     }
     const { text, bytes } = packet(event);
     for (const [ws, client] of clients) {
-      if (client.joined) sendText(ws, text, bytes);
+      if (client.joined && !client.setup) sendText(ws, text, bytes);
     }
   }
 
@@ -66,7 +69,7 @@ export function attachRoom(wss, options) {
     const delta = encodeDelta?.(snapshot.payload);
     let full, patch, recovery;
     for (const [ws, client] of clients) {
-      if (!client.joined) continue;
+      if (!client.joined || client.setup) continue;
       let message;
       if (client.delta && game.phase === Phase.PLAYING && ws.bufferedAmount > PAUSE_UPDATES_AT) {
         client.resync = true;
@@ -93,8 +96,26 @@ export function attachRoom(wss, options) {
 
   const game = new Game(broadcast, options);
 
+  const save = persistence(game, options?.saveFile);
+  function enter(ws, client, player) {
+    client.id = player.id;
+    client.setup = null;
+    client.resync = true;
+    player.connected = true;
+    if (player.sleeping) {
+      player.sleeping = false;
+      player.alive = true;
+      if (!canStand(game.world,player.x,player.y,0.28)) Object.assign(player,player.houseState.door);
+    }
+    if (client.delta) encodeDelta ??= createDeltaEncoder();
+    send(ws, {type:ServerMsg.WELCOME, payload:{playerId:player.id, resumed:true}});
+    send(ws, {type:ServerMsg.START, payload:game.startPayload()});
+    save();
+    publishLobby();
+  }
+
   wss.on("connection", (ws) => {
-    const id = crypto.randomBytes(8).toString("hex");
+    let id = crypto.randomBytes(8).toString("hex");
     const client = { id, joined: false, responsive: true, lastNotice: JSON.stringify(lobbyNotice()) };
     clients.set(ws, client);
     ws.on("error", () => ws.terminate());
@@ -114,10 +135,27 @@ export function attachRoom(wss, options) {
       try {
         if (msg.type === ClientMsg.JOIN) {
           if (client.joined) throw new Error("已经加入");
-          game.addPlayer(id, msg.name);
-          client.joined = true;
+          if ([...clients.values()].filter(c=>c.joined).length >= MAX_PLAYERS)
+            throw new Error("在线人数已满 6 人");
           client.delta = msg.sync === DELTA_PROTOCOL;
-          publishLobby();
+          const existing = msg.token && [...game.players.values()].find(p=>p.token === msg.token);
+          if (existing && game.phase === Phase.PLAYING) {
+            if (existing.connected) throw new Error("角色仍在线，请先退出原窗口");
+            id = existing.id;
+            client.joined = true;
+            send(ws,{type:"session",payload:{name:existing.name,token:existing.token}});
+            enter(ws,client,existing);
+            return;
+          }
+          if (msg.restore) throw new Error("角色码无效或世界已结束");
+          // Late arrivals choose a role and roll chests privately without resetting world time.
+          if (game.phase === Phase.PLAYING) client.setup = new Game(()=>{});
+          const p = (client.setup || game).addPlayer(id,msg.name);
+          p.token = crypto.randomBytes(32).toString("hex");
+          client.joined = true;
+          send(ws,{type:"session",payload:{name:p.name,token:p.token}});
+          if (client.setup) send(ws,{type:ServerMsg.LOBBY,payload:{...client.setup.lobbyPayload(),late:true}});
+          else publishLobby();
           return;
         }
         if (!client.joined) throw new Error("请先进入大厅");
@@ -125,10 +163,22 @@ export function attachRoom(wss, options) {
           client.resync = true;
           return;
         }
-        const result = game.handle(id, msg);
+        if (client.setup && ![ClientMsg.SELECT_IDENTITY,ClientMsg.OPEN_CHEST].includes(msg.type))
+          throw new Error("请先完成角色准备");
+        const result = (client.setup || game).handle(id, msg);
         if (msg.type === ClientMsg.OPEN_CHEST && result) {
           send(ws, { type: ServerMsg.CHEST, payload: result });
         }
+        if (client.setup) {
+          const p = client.setup.players.get(id);
+          if (p.house && p.supplies) {
+            settle(game.world,p,game.players.values(),game.monsters,game.drops);
+            game.players.set(id,p);
+            enter(ws,client,p);
+          } else send(ws,{type:ServerMsg.LOBBY,payload:{...client.setup.lobbyPayload(),late:true}});
+          return;
+        }
+        if (msg.type === ClientMsg.RESTART) save();
         if (msg.type === ClientMsg.SELECT_IDENTITY || msg.type === ClientMsg.OPEN_CHEST ||
             msg.type === ClientMsg.RESTART) publishLobby();
       } catch (error) {
@@ -140,16 +190,27 @@ export function attachRoom(wss, options) {
       clients.delete(ws);
       if (client.joined) {
         game.removePlayer(client.id);
+        save();
         if (game.phase === Phase.LOBBY) encodeDelta = null;
         publishLobby();
       }
     });
   });
 
+  let lastSave = -1;
   function tick() {
     const before = game.phase;
     game.update();
-    if (game.phase === Phase.PLAYING) publishSnapshot();
+    if (game.phase === Phase.PLAYING) {
+      if ([...game.players.values()].some(p=>p.connected)) publishSnapshot();
+      if (before !== game.phase || (game.tick && game.tick % (10*perSecond) === 0 && game.tick !== lastSave)) {
+        lastSave = game.tick;
+        save();
+      }
+    } else if (before === Phase.PLAYING) {
+      save();
+      if (![...game.players.values()].some(p=>p.connected)) game.resetToLobby();
+    }
     if (game.phase !== before || (game.phase === Phase.COUNTDOWN && game.countdownLeft % perSecond === 0)) {
       publishLobby();
     }
@@ -167,5 +228,5 @@ export function attachRoom(wss, options) {
     }
   }
 
-  return { game, tick, heartbeat };
+  return { game, tick, heartbeat, save };
 }

@@ -14,6 +14,8 @@ export function dealDamage(player, amount, cause, tick) {
   player.lastDamage = cause;
   if (player.hp === 0) {
     player.alive = false;
+    player.downUntil = tick + ticks(45);
+    player.work = null;
     player.vx = player.vy = 0;
     player.path = [];
     player.moveTarget = null;
@@ -24,15 +26,14 @@ export function spendStat(player, stat) {
   if (typeof stat !== "string" || !Object.hasOwn(STAT_LIMITS, stat)) throw new Error("无效属性");
   if (player.stats[stat] >= STAT_LIMITS[stat]) throw new Error("该属性已达到上限");
   if (player.statPoints[stat]) player.statPoints[stat]--;
-  else if (player.points) player.points--;
-  else throw new Error("没有可用技能点");
+  else throw new Error("没有对应的属性点");
   player.stats[stat]++;
 }
 
 export function availableStats(player) {
   const left = stat => STAT_LIMITS[stat] - player.stats[stat] - player.statPoints[stat];
   const stats = Object.keys(STAT_LIMITS).filter(stat => left(stat) > 0);
-  return stats.reduce((n, s) => n + left(s), 0) > player.points ? stats : [];
+  return stats;
 }
 
 export function consume(player, spec, tick) {

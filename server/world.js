@@ -317,3 +317,28 @@ export function findPath(world, sx, sy, tx, ty, options = {}) {
 export function neighbors(x, y) {
   return DIRS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter((pos) => inBounds(pos.x, pos.y));
 }
+
+// Settle newcomers on an untouched lot. Never regenerate an existing base.
+export function settle(world, player, people, monsters, drops) {
+  const spec = houseById[player.house.houseId];
+  const occupied = [...people, ...monsters, ...drops, ...world.houses.map(h=>h.door)];
+  for (let n=0; n<10000; n++) {
+    const x = (n%3-1)*24;
+    const y = (n%2 ? -1 : 1)*(12+24*Math.floor(n/6));
+    if (occupied.some(p=>chebyshev(x,y,p.x,p.y)<10)) continue;
+    let free = true;
+    for (let j=y-2;j<=y+3;j++) for (let i=x-2;i<=x+2;i++) {
+      const k=i+","+j;
+      if (k in world.tiles || world.regrowth.has(k) || world.resources[k]) free=false;
+    }
+    if (!free) continue;
+    const house = {...spec, id:"house-"+player.id, ownerId:player.id, houseId:spec.id,
+      cx:x, cy:y, tiles:[], durability:spec.maxDurability};
+    occupyHouse(world,house);
+    world.houses.push(house);
+    player.houseState=house;
+    Object.assign(player,house.door);
+    return;
+  }
+  throw new Error("暂无可用地块");
+}

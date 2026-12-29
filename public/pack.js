@@ -217,13 +217,13 @@ export function setupPack({state,send,selfPlayer,itemSpec,itemName,identityName,
       };
       $(key.endsWith("Hand")?"weapons":"equipSlots").append(b);
     }
-    $("stats").replaceChildren("通用点 "+me.points);
+    $("stats").replaceChildren("属性专属点");
     for(const [stat,label] of Object.entries(STATS)){
       const dedicated=me.statPoints?.[stat]||0;
       const capped=me.stats[stat]>=STAT_LIMITS[stat];
-      const b=button(label+" "+me.stats[stat]+(capped?" 已满":dedicated?" ＋（专属 "+dedicated+"）":me.points?" ＋":""),()=>send({type:ClientMsg.SKILL,stat}));
-      b.disabled=capped || (!me.points && !dedicated);
-      b.title=statHelp[stat]+" · 上限 "+STAT_LIMITS[stat]+" · "+(capped?"已满":dedicated?"优先使用 1 点专属点":me.points?"使用 1 点通用点":"暂无可用点数");
+      const b=button(label+" "+me.stats[stat]+(capped?" 已满":dedicated?" ＋（专属 "+dedicated+"）":""),()=>send({type:ClientMsg.SKILL,stat}));
+      b.disabled=capped || !dedicated;
+      b.title=statHelp[stat]+" · 上限 "+STAT_LIMITS[stat]+" · "+(capped?"已满":dedicated?"使用 1 点专属点":"暂无可用点数");
       $("stats").append(b);
     }
     const total=me.inventory.reduce((sum,i)=>itemSpec(i.itemId).kind==="material"?sum+i.count:sum,0);
@@ -361,7 +361,7 @@ export function setupPack({state,send,selfPlayer,itemSpec,itemName,identityName,
     }
     if(!tab)return;
     if(tab==="gear"){
-      const key=JSON.stringify([me.id,me.stats,me.vision,s.major.id,me.points,me.statPoints,me.recipes,me.inventory,me.equipment],(k,v)=>k==="durability"?Math.ceil(v):v);
+      const key=JSON.stringify([me.id,me.stats,me.vision,s.major.id,me.statPoints,me.recipes,me.inventory,me.equipment],(k,v)=>k==="durability"?Math.ceil(v):v);
       if(key!==bagKey){bagKey=key;gear(me);}
     }
     if(tab==="craft"){

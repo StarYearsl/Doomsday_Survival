@@ -1,3 +1,4 @@
+import {workPose,drawWork} from "./work.js";
 import {surface,brush,survivor,pine,shelter,icon,berryBush,stonePile} from "./pixel.js";
 import {TICK_MS} from "/shared/protocol.js";
 import {TILE,inBounds} from "/shared/terrain.js";
@@ -65,7 +66,7 @@ export class WorldView {
     if(s.tick!==this.snapshot?.tick)this.tickTime=now;
     this.snapshot=s; this.id=id;
     const next=new Map();
-    for (const row of [...s.players.filter(p=>p.alive),...s.monsters]){
+    for (const row of [...s.players.filter(p=>p.alive || p.downUntil),...s.monsters]){
       const a=this.actors.get(row.id)||{x:row.x,y:row.y};
       if(row.x!==a.row?.x && Math.abs(row.x-a.x)>.02)a.flip=row.x<a.x;
       if(a.row && row.hp<a.row.hp){
@@ -254,13 +255,31 @@ export class WorldView {
       const step=a.moving?Math.floor(t/110)%2?1:-1:0;
       const progress=(t-a.swingStart)/320;
       const swinging=!!row.swing && progress<1;
-      const key=player?[row.identityId,...Object.values(row.equipment).map(i=>i?.itemId),step,a.flip,swinging].join("|"):row.type+step;
-      const img=sprite(key,()=>player?survivor(row,step,a.flip,swinging):beast(row.type==="brute",step));
+      const pose=player && !swinging && workPose(row,frameTick);
+      if (pose) a.flip=pose.side<0;
+      const busy=!!pose || swinging || !!row.downUntil;
+      const key=player?[row.identityId,...Object.values(row.equipment).map(i=>i?.itemId),step,a.flip,busy].join("|"):row.type+step;
+      const img=sprite(key,()=>player?survivor(row,step,a.flip,busy):beast(row.type==="brute",step));
       const size=player?28:row.type==="brute"?32:23;
       scene.push([y,()=>{
         p("#15233166",x-9,y-3,18,6);
         if(a.flash>t)c.globalAlpha=.55;
-        c.drawImage(img,x-(size>>1),y-size+2,size,size);
+        c.save();
+        c.translate(x,y);
+        if (row.downUntil) {
+          c.translate(-12,-5);c.rotate(Math.PI/2);
+        } else if (pose) {
+          c.translate(0,3*pose.reach);
+          c.rotate(pose.side*(.08*pose.reach+.19*pose.blow));
+        }
+        c.drawImage(img,-(size>>1),-size+2,size,size);
+        c.restore();
+        if (pose) drawWork(c,x,y,sx(row.work.x),sy(row.work.y),pose);
+        if (row.downUntil) {
+          const cy=y-21+Math.round(2*Math.sin(t/155));
+          p("#702638",x-6,cy-6,13,13);
+          p("#fff4dd",x-1,cy-4,3,9);p("#fff4dd",x-4,cy-1,9,3);
+        }
         c.globalAlpha=1;
         if(row.night){
           p("#472438",x-4,y-size-10,9,5);p("#ffbe67",x-3,y-size-10,7,2);

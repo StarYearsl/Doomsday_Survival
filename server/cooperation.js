@@ -111,7 +111,7 @@ export function construct(game,p,{x,y,kind}) {
     const nearestY=Math.max(y-.5,Math.min(y+.5,a.y));
     return Math.hypot(a.x-nearestX,a.y-nearestY)<radius;
   };
-  const occupied=(x,y)=>[...game.players.values()].some(a=>a.alive!==false && overlaps(a,x,y,.28)) ||
+  const occupied=(x,y)=>[...game.players.values()].some(a=>(a.alive || a.downUntil) && overlaps(a,x,y,.28)) ||
     game.monsters.some(a=>a.alive!==false && overlaps(a,x,y,.3));
   if (!clear(x,y) || occupied(x,y)) throw new Error("请选无人占用的草地");
   if (game.drops.some(d=>Math.round(d.x)===x && Math.round(d.y)===y)) throw new Error("地上有战利品，暂时不能建造");

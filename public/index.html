@@ -13,11 +13,14 @@
       <section id="join" class="panel">
         <p class="eyebrow">01 区　 /　 幸存者征召</p>
         <h1>末日生存</h1>
-        <p class="lead">天黑之前找到补给，守住你的第一夜。</p>
+        <p class="lead">同一浏览器输入原昵称即可续玩。换设备前请在设置中备份角色码。</p>
         <label>
           昵称
           <input id="nameInput" maxlength="12" placeholder="输入幸存者代号" />
         </label>
+        <details><summary>用角色码恢复进度</summary>
+          <input id="restoreCode" type="password" autocomplete="off" aria-label="角色码" placeholder="粘贴角色码，无需输入昵称">
+        </details>
         <button id="joinBtn" type="button">进入集结大厅 <span aria-hidden="true">→</span></button><small id="network">正在连接营地…</small>
         <button id="catalogOpen" class="catalog-open" type="button" aria-haspopup="dialog">物品图鉴 <span aria-hidden="true">→</span></button>
         <p id="joinError" class="error"></p>
@@ -78,8 +81,9 @@
             <p>按住 <kbd>E</kbd> 连续伐木或取水。红圈内会受伤，金色倒三角标记攻宅怪。</p>
             <p><kbd>Tab</kbd> 背包　<kbd>B</kbd> 建造</p>
             <small>设置自动保存到本机。多人对局不会暂停。</small>
+            <button type="button" id="backupCode">备份角色码</button>
             <button class="resume">继续游戏 [Esc]</button>
-            <button type="button" id="exitGame">退出游戏</button>
+            <button type="button" id="exitGame">保存并下线</button>
           </form>
         </dialog>
         <div id="objective"></div>

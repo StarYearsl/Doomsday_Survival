@@ -2,10 +2,10 @@
   {
     "id": "student",
     "name": "学生",
-    "desc": "开局多 1 点通用技能点，擅长侦察和撤离。",
+    "desc": "开局多 1 点目光专属点，擅长侦察和撤离。",
     "stats": { "strength": 4, "agility": 7, "vision": 8 },
     "maxHp": 100,
-    "extraPoints": 1,
+    "extraVision": 1,
     "startItems": ["bottle_water", "canned_food"]
   },
   {

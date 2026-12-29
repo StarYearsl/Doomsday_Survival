@@ -333,3 +333,6 @@ button:active{translate:0 1px}
   #app #buildBar:not(.hidden)~.play-error{bottom:134px}
 }
 
+
+#join details{margin-top:14px;color:#ffe6af;cursor:pointer}
+#backupCode{width:100%;margin-top:10px;background:#393155;color:#ffdfa0}

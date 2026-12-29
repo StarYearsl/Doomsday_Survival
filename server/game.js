@@ -36,7 +36,7 @@ import {
   tileIndex,
 } from "./world.js";
 
-const DAY_SECONDS = Number(process.env.DAY_SECONDS) || 120;
+const DAY_SECONDS = Number(process.env.DAY_SECONDS) || 300;
 const NIGHT_SECONDS = Number(process.env.NIGHT_SECONDS) || 60;
 const COUNTDOWN_SECONDS = Number(process.env.COUNTDOWN_SECONDS) || 30;
 const TICKS_PER_SEC = Math.round(1000 / TICK_MS);
@@ -108,7 +108,7 @@ export class Game {
       hunger: 100,
       thirst: 100,
       stats: { strength: 5, agility: 5, vision: 5 },
-      points: 2,
+      downUntil: 0, sleeping: false, work: null,
       statPoints: {strength:0, agility:0, vision:0},
       recipes: [],
       blueprintMisses: 0,
@@ -157,11 +157,13 @@ export class Game {
     }
     player.connected = false;
     player.vx = player.vy = 0;
+    player.path = [];
+    player.moveTarget = player.work = null;
+    player.sleeping = player.alive;
     player.alive = false;
-    this.drops = this.drops.filter(drop => drop.ownerId !== id);
     cleanOffers(this);
     const anyoneOnline = [...this.players.values()].some((row) => row.connected);
-    if (!anyoneOnline) this.resetToLobby();
+    if (!anyoneOnline && this.phase === Phase.ENDED) this.resetToLobby();
     else if (this.phase === Phase.PLAYING) this.checkEnd();
   }
 
@@ -169,6 +171,20 @@ export class Game {
     const player = this.players.get(id);
     if (!player) throw new Error("尚未加入");
     switch (msg.type) {
+      case ClientMsg.REVIVE: {
+        this.assertPlaying(player);
+        const target = this.players.get(msg.targetId);
+        if (!target || !(target.downUntil > this.tick) || target.alive ||
+            dist(player.x,player.y,target.x,target.y) > SURVIVAL.reach ||
+            !clearLine(this.tile, player, target)) throw new Error("请靠近倒地的幸存者");
+        target.downUntil = 0;
+        target.hp = Math.ceil(target.maxHp * 0.3);
+        target.lastDamageAt = this.tick;
+        target.alive = target.connected;
+        target.sleeping = !target.connected;
+        this.animate(player, "revive", target.x, target.y);
+        return;
+      }
       case ClientMsg.SOCIAL:
         this.assertPlaying(player);
         return cooperate(this,player,msg);
@@ -189,7 +205,8 @@ export class Game {
         return spendStat(player, msg.stat);
       case ClientMsg.BUILD:
         this.assertPlaying(player);
-        return construct(this,player,msg);
+        construct(this,player,msg);
+        return this.animate(player, "build", msg.x, msg.y);
       case ClientMsg.ORDER: {
         this.assertPlaying(player);
         const i=player.inventory.findIndex(item=>item.uid===msg.uid);
@@ -243,7 +260,7 @@ export class Game {
     player.gatherBonus = identity.gatherBonus || 0;
     player.repairBonus = identity.repairBonus || 0;
     player.rangedBonus = identity.rangedBonus || 0;
-    player.points = 2 + (identity.extraPoints || 0);
+    player.statPoints = { strength:1, agility:1, vision:identity.extraVision || 0 };
     player.inventory = [];
     for (const id of identity.startItems) this.addItem(player, id, 1);
     player.house = null;
@@ -309,10 +326,10 @@ export class Game {
 
   restart() {
     if (this.phase !== Phase.ENDED) throw new Error("本局尚未结束");
-    const names = [...this.players.values()].map((player) => ({ id: player.id, name: player.name, connected: player.connected }));
+    const names = [...this.players.values()].map((player) => ({ id: player.id, name: player.name, connected: player.connected, token: player.token }));
     this.resetToLobby();
     for (const row of names) {
-      if (row.connected) this.addPlayer(row.id, row.name);
+      if (row.connected) this.addPlayer(row.id, row.name).token = row.token;
     }
   }
 
@@ -383,12 +400,14 @@ export class Game {
     const owner = this.players.get(house?.ownerId);
     if (house && (owner===player || (player.team && owner?.team===player.team)) && house.durability < house.maxDurability) {
       this.repairHouse(player, house);
+      this.animate(player, "repair", tx, ty);
       return;
     }
 
     if (house && house.ownerId === player.id) {
       if (house.reinforced) throw new Error("住所已加固");
       this.spend(player, "wood", HOUSING.reinforceCost);
+      this.animate(player, "repair", tx, ty);
       house.reinforced = true;
       house.maxDurability += HOUSING.reinforceHp;
       house.durability += HOUSING.reinforceHp;
@@ -397,6 +416,10 @@ export class Game {
       return;
     }
     this.gather(player, tx, ty);
+  }
+
+  animate(player, kind, x, y) {
+    player.work = {kind, x, y, start:this.tick, until:this.tick + ticks(SURVIVAL.gatherDelay)};
   }
 
   gather(player, x, y) {
@@ -418,6 +441,7 @@ export class Game {
       else collect("stone", this.random() < 0.4 ? 2 : 1);
       deplete(this.world, x, y, this.day);
     } else throw new Error("这里没有可采集的东西");
+    this.animate(player, tile, x, y);
     player.workAt = this.tick + ticks(SURVIVAL.gatherDelay);
   }
 
@@ -714,9 +738,12 @@ export class Game {
     }
     if (this.phase !== Phase.PLAYING) return;
 
+    // Stop world time while everyone is away. A rescue window still expires.
+    if (![...this.players.values()].some(p => p.alive || p.downUntil)) return;
     this.tick += 1;
     let hasSurvivors = false;
     for (const player of this.players.values()) {
+      if (player.downUntil && this.tick >= player.downUntil) player.downUntil = 0;
       this.updatePlayer(player);
       if (player.alive) hasSurvivors = true;
     }
@@ -726,7 +753,7 @@ export class Game {
       this.updateMonsters();
     }
     if (this.drops.length) {
-      this.drops = this.drops.filter(d => d.until > this.tick && this.players.get(d.ownerId)?.alive);
+      this.drops = this.drops.filter(d => d.until > this.tick && this.players.has(d.ownerId));
     }
     cleanOffers(this);
     this.checkEnd();
@@ -750,7 +777,8 @@ export class Game {
       for (const p of this.players.values()) {
         if (!p.alive) continue;
         p.survivedNights++;
-        if (availableStats(p).length) p.points++;
+        const choices = availableStats(p);
+        if (choices.length) p.statPoints[choices[Math.floor(this.random()*choices.length)]]++;
       }
       regrow(this.world, this.day);
       this.monsters = this.monsters.filter(m => !m.night && this.inWildForest(m));
@@ -761,9 +789,8 @@ export class Game {
         m.strikeTarget = null;
       }
       this.advanceEra();
-      this.spawnDayMonsters();
-    } else if (!this.isNight && this.timeOfDay === Math.floor(dayTicks / 2)) {
       this.minorIndex = (this.minorIndex + 1) % eras.minor.length;
+      this.spawnDayMonsters();
     }
     while (this.isNight && this.waves[this.waveIndex]?.at <= this.timeOfDay) {
       this.spawnNightMonsters(this.waves[this.waveIndex].types);
@@ -816,6 +843,11 @@ export class Game {
       const light=player.equipment.offHand;
       if (this.isNight && light?.itemId==="torch" && --light.durability<=0) player.equipment.offHand=null;
       metabolism(this, player);
+      if (!this.isNight && player.alive) {
+        const d = player.houseState.door;
+        const path = findPath(this.world, player.x, player.y, d.x, d.y, {budget:768});
+        player.homeSteps = path.length || null;
+      }
     }
   }
 
@@ -1055,7 +1087,7 @@ export class Game {
   }
 
   checkEnd() {
-    const alive = [...this.players.values()].some((player) => player.alive);
+    const alive = [...this.players.values()].some(p => p.alive || p.sleeping || p.downUntil);
     if (alive) return;
     this.phase = Phase.ENDED;
     this.endedReason = "所有幸存者都已倒下";
@@ -1150,7 +1182,7 @@ export class Game {
           houseId: monster.houseId,
           strike: monster.strike || null,
         })),
-        players: [...this.players.values()].map((player) => ({
+        players: [...this.players.values()].filter(p=>p.connected || p.downUntil).map((player) => ({
           id: player.id,
           name: player.name,
           identityId: player.identityId,
@@ -1161,7 +1193,10 @@ export class Game {
           hunger: player.hunger,
           thirst: player.thirst,
           armor: this.armorOf(player),
-          points: player.points,
+          downUntil: player.downUntil,
+          homeSteps: player.homeSteps ?? null,
+          speed: moveSpeed(this.agilityOf(player), major),
+          work: player.work?.until > this.tick ? player.work : null,
           statPoints: player.statPoints,
           recipes: player.recipes,
           missedLoot: player.missedLoot,

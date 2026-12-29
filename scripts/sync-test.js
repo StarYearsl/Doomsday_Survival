@@ -13,9 +13,9 @@ const { attachRoom } = await import("../server/room.js");
 
 // Drive the production room with a manual clock. A ping is an ordered
 // barrier for a socket's commands, so the assertions need no timing sleeps.
-async function roomFor(t) {
+async function roomFor(t, saveFile) {
   const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-  const room = attachRoom(server, { seed: 422, random: mulberry32(981) });
+  const room = attachRoom(server, { seed: 422, random: mulberry32(981), saveFile });
   await once(server, "listening");
   t.after(async () => {
     for (const socket of server.clients) socket.terminate();
@@ -173,7 +173,8 @@ test("six simultaneous players share one frame per tick, even during chat, trade
   await frame();
   assert.equal(a.state.offers.length, 0);
   assert.equal(pa.team, null);
-  assert.equal(a.state.players.find(p => p.id === b.id).connected, false);
+  assert.equal(a.state.players.some(p => p.id === b.id), false);
+  assert.ok(game.players.get(b.id).sleeping);
   assert.equal(waiting.of("lobby").at(-1).players.length, 5);
 });
 
@@ -198,7 +199,7 @@ test("a silent connection cannot keep ready players in the lobby forever", {time
   assert.equal(a.of("lobby").at(-1).phase, "countdown");
 });
 
-test("countdown, last survivor disconnect, immediate restart and empty-room cleanup", {timeout:10000}, async t => {
+test("countdown, rescue timeout, restart and offline world pause", {timeout:10000}, async t => {
   const {game, connect, advance, flush} = await roomFor(t);
   const a = await connect("甲"), b = await connect("乙"), c = await connect("丙");
   for (const client of [a,b,c]) { client.join(); client.prepare(); }
@@ -218,7 +219,13 @@ test("countdown, last survivor disconnect, immediate restart and empty-room clea
   await flush();
   assert.equal(p.alive, false);
   assert.equal(game.phase, "playing");
+  const other = game.players.get(b.id);
+  other.hp = 1;
+  other.hunger = 0;
+  advance(perSecond);
   await b.leave();
+  await flush();
+  advance(45*perSecond);
   await flush();
   assert.equal(game.phase, "ended");
   assert.deepEqual(a.messages.slice(-2).map(m => m.type), ["snapshot", "ended"]);
@@ -247,8 +254,8 @@ test("countdown, last survivor disconnect, immediate restart and empty-room clea
   const waiting = await connect("丁");
   await a.leave();
   await waiting.flush();
-  assert.equal(game.phase, "lobby");
-  assert.equal(game.world, null);
+  assert.equal(game.phase, "playing");
+  const paused=game.tick; advance(20); assert.equal(game.tick,paused);
   assert.equal(waiting.of("lobby").at(-1).players.length, 0);
 });
 
@@ -284,4 +291,46 @@ test("incremental state matches full snapshots through strikes, roster changes, 
     last = next;
     game.world.changes = {};
   }
+});
+
+test("late join, private session, reload after restart and idle pause", async t => {
+  const fs = await import("node:fs");
+  const root=fs.mkdtempSync((await import("node:os")).tmpdir()+"/survival-");
+  const file=root+"/world.bin";
+  const first=await roomFor(t,file);
+  const a=await first.connect("甲");
+  a.join();a.prepare();await a.flush();
+  first.advance(first.game.countdownLeft+4);
+  await a.flush();
+  const token=a.of("session")[0].token;
+  const p=first.game.players.get(a.id);
+  p.hp=61;
+  const b=await first.connect("甲");
+  b.join();b.prepare();await b.flush();
+  first.advance(1);await first.flush();
+  assert.equal(first.game.players.size,2);
+  assert.equal(b.of("snapshot")[0].players.length,2);
+  assert.ok(!JSON.stringify(b.messages).includes(token));
+  assert.ok(!b.of("error").length);
+  assert.notEqual(p.houseState.cx+","+p.houseState.cy,b.of("snapshot")[0].houses.slice(-1).map(h=>h.cx+","+h.cy)[0]);
+  await a.leave();await b.leave();
+  const tick=first.game.tick;
+  first.advance(100);
+  assert.equal(first.game.tick,tick);
+  const second=await roomFor(t,file);
+  const c=await second.connect("甲");
+  c.send({type:"join",token,sync:DELTA_PROTOCOL});await c.flush();
+  second.advance(2);await c.flush();
+  const row=second.game.players.get(a.id);
+  assert.ok(row.alive && row.connected);
+  assert.equal(row.hp,61);
+  assert.equal(row.houseState,second.game.world.houses[0]);
+  assert.deepEqual(row.inventory,p.inventory);
+  assert.equal(c.of("welcome").at(-1).playerId,a.id);
+  assert.equal(c.of("delta")[0].baseTick,c.of("snapshot")[0].tick);
+  const d=await second.connect("乙");
+  d.send({type:"join",token});await d.flush();
+  assert.match(d.of("error")[0].message,/在线/);
+  await c.leave();await d.leave();
+  fs.rmSync(root,{recursive:true});
 });

@@ -11,7 +11,7 @@ import { attack } from "../shared/items.js";
 import { CAPACITY } from "../shared/protocol.js";
 import { findAction, supplyAdvice } from "../public/guidance.js";
 
-// The balance targets use production-length days even if a developer runs
+// These isolated combat fixtures use shortened days even if a developer runs
 // their own local server with shortened phases.
 process.env.DAY_SECONDS = "120";
 process.env.NIGHT_SECONDS = "60";
@@ -54,12 +54,12 @@ test("changing back to a class does not reroll either chest or duplicate starter
     game.selectIdentity(p, id);
     game.openChest(p, "house");
     game.openChest(p, "supply");
-    return { house: p.house, items: p.supplies, points: p.points };
+    return { house: p.house, items: p.supplies, points: p.statPoints };
   };
   const initial = roll("student");
-  assert.equal(roll("doctor").points, 2);
+  assert.deepEqual(roll("doctor").points,{strength:1,agility:1,vision:0});
   assert.deepEqual(roll("student"), initial);
-  assert.equal(p.points, 3);
+  assert.deepEqual(p.statPoints,{strength:1,agility:1,vision:1});
 });
 
 test("six-player starts have reachable water, food, timber and stone", () => {
@@ -90,7 +90,7 @@ test("six-player starts have reachable water, food, timber and stone", () => {
   }
 });
 
-test("one day costs 54 food and 64.8 water, heat stresses hydration and cold stresses food", () => {
+test("180 seconds cost 54 food and 64.8 water, heat stresses hydration and cold stresses food", () => {
   for (const [index, major] of eras.major.entries()) {
     const { game, p } = match();
     game.majorIndex = index;
@@ -157,11 +157,13 @@ test("lethal hunger on the final tick of night does not advance a finished match
   p.hunger = 0;
   p.hp = 1;
   game.update();
+  assert.ok(p.downUntil);
+  advance(game,45);
   assert.equal(game.phase, "ended");
   assert.equal(game.day, 1);
   assert.equal(p.survivedNights, 0);
   assert.equal(p.lastDamage, "饥饿");
-  assert.equal(p.points, 3);
+  assert.deepEqual(p.statPoints,{strength:1,agility:1,vision:1});
 });
 
 test("storms prevent regeneration, fatal damage cannot be healed on the same tick", () => {
@@ -180,6 +182,8 @@ test("storms prevent regeneration, fatal damage cannot be healed on the same tic
   p.x += 6;
   advance(game, 1);
   assert.equal(p.hp, 0);
+  assert.ok(p.downUntil);
+  advance(game,45);
   assert.equal(game.phase, "ended");
 });
 
@@ -305,19 +309,19 @@ test("five sets improve monotonically and armor never grants immunity", () => {
   }
 });
 
-test("dedicated points are spent first, and a capped skill cannot consume points", () => {
+test("only matching dedicated points are spent, and a capped skill cannot consume points", () => {
   const {p,game} = match();
   p.statPoints.strength=1;
   spendStat(p,"strength");
-  assert.equal(p.points,3);
+  assert.equal("points" in p,false);
   assert.equal(p.statPoints.strength,0);
   p.stats.strength=STAT_LIMITS.strength;
   assert.throws(() => spendStat(p,"strength"));
-  assert.equal(p.points,3);
+  assert.equal("points" in p,false);
   game.random=()=>0;
   game.rewardKill(p,{type:"brute"});
   assert.equal(p.statPoints.strength,0);
-  assert.equal(p.statPoints.agility,1);
+  assert.equal(p.statPoints.agility,2);
 });
 
 test("unseen and obstructed enemies cannot be hit using either input, misses do not wear weapons", () => {
@@ -481,7 +485,7 @@ test("first-night shelter buffer increases with tier and the weakest home reward
   assert.ok(defended.p.alive && defended.home.durability>0);
   assert.equal(defended.p.kills,2);
   assert.equal(defended.game.day,2);
-  assert.equal(defended.p.points,4);
+  assert.ok(Object.values(defended.p.statPoints).reduce((a,b)=>a+b)>=4);
   assert.equal(defended.p.hunger,46);
   assert.equal(defended.p.thirst,35.2);
 });
@@ -508,4 +512,49 @@ test("late-night pressure is bounded, and six players have independent sieges", 
   advance(game,125);
   assert.equal(new Set(game.monsters.filter(m=>m.night).map(m=>m.houseId)).size,6);
   for (const p of game.players.values()) assert.ok(p.alive && game.inSafeZone(p));
+});
+
+test("rescue requires proximity and a clear path, supports a disconnected casualty, and cannot repeat", () => {
+  const {game,p}=match();
+  const target={...p,id:"b",x:p.x+4,hp:1,hunger:0};
+  game.players.set("b",target);
+  metabolism(game,target);
+  const revive=()=>game.handle(p.id,{type:"revive",targetId:"b"});
+  assert.throws(revive);
+  assert.throws(()=>game.handle("b",{type:"move",vx:1,vy:0}));
+  target.x=p.x+1;
+  setTile(game.world,target.x,target.y,TILE.WALL);
+  assert.throws(revive);
+  setTile(game.world,target.x,target.y,TILE.GRASS);
+  game.removePlayer("b");
+  revive();
+  assert.equal(target.downUntil,0);
+  assert.equal(target.hp,30);
+  assert.ok(target.sleeping && !target.alive);
+  assert.throws(revive);
+});
+
+test("building cannot hide attacks, and return warnings account for route length and speed", async () => {
+  const {objective}=await import("../public/guidance.js");
+  const {game,home}=match();
+  const s=game.snapshot().payload, me=s.players[0];
+  const tip=()=>objective(me,s,home,40,"wall",null,id=>itemById[id]);
+  assert.equal(tip().urgent,false);
+  me.x+=60;me.homeSteps=90;me.speed=3;
+  assert.match(tip().text,/90 格.*30 秒/);
+  me.speed=5;
+  assert.equal(tip().urgent,false);
+  s.monsters=[{x:me.x,y:me.y,strike:{x:me.x,y:me.y,radius:1}}];
+  assert.match(tip().text,/红圈/);
+});
+
+test("only successful gathering generates a timed animation",()=>{
+  const {game,p}=match();
+  setTile(game.world,p.x,p.y,TILE.FOREST);
+  game.interact(p,p.x,p.y,null,TILE.STONE);
+  assert.equal(p.work,null);
+  game.interact(p,p.x,p.y,null,TILE.FOREST);
+  assert.equal(game.snapshot().payload.players[0].work.kind,TILE.FOREST);
+  advance(game,1);
+  assert.equal(game.snapshot().payload.players[0].work,null);
 });

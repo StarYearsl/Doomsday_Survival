@@ -9,6 +9,9 @@ function atHouse(h, x, y) {
 
 export function findAction(me, s, weapon, spec) {
   if (!me.alive) return;
+  const fallen = s.players.find(p=>p.downUntil > s.tick &&
+    Math.hypot(me.x-p.x,me.y-p.y)<=SURVIVAL.reach && clearLine(s.tileAt,me,p));
+  if (fallen) return {revive:fallen.id,label:"救援 "+fallen.name};
   const enemy = attackTarget(me, s.monsters, weapon, me.vision, s.tileAt);
   if (enemy) return { targetId: enemy.id, x: enemy.x, y: enemy.y, label: "攻击 " + enemy.name };
   const distance = (x, y) => Math.hypot(me.x - x, me.y - y);
@@ -98,18 +101,8 @@ export function objective(me, s, home, seconds, build, hover, itemSpec) {
     Math.max(Math.abs(Math.round(me.x) - h.cx), Math.abs(Math.round(me.y) - h.cy)) <= h.safeRadius);
   const warn = text => ({ text, urgent: true });
   const tip = text => ({ text: (safe ? "安全区　" : "") + text, urgent: false });
+  if (me.downUntil) return warn("倒地 · "+Math.ceil((me.downUntil-s.tick)*TICK_MS/1000)+" 秒内请同伴靠近按 E 救援");
   if (!me.alive) return warn("你已倒下 · " + (me.lastDamage || "重伤") + "　等待本局结束");
-  if (build) {
-    if (build === "upgrade") {
-      const hovered = hover && s.houses.find(h => h.ownerId === me.id && atHouse(h, hover.tileX, hover.tileY));
-      const target = hovered || home;
-      if (target.level >= HOUSING.levelCap) return tip(target.name + "已满级");
-      const cost = upgradeCost(target.level);
-      return tip(target.name + "升至 " + (target.level + 1) + " 级 · 木材 " + wood + "/" + cost.wood + "斤" +
-        (cost.stone ? "　石料 " + totalCount(me.inventory, "stone") + "/" + cost.stone + "斤" : ""));
-    }
-    return tip(BUILD[build].name + (build === "remove" ? " · 点选自己的木墙或营地帐篷" : " · 点选附近草地　木材 " + wood + "斤"));
-  }
   const nearby = s.monsters.filter(m => Math.hypot(me.x - m.x, me.y - m.y) <= me.vision);
   if (nearby.some(m => m.strike?.radius && Math.hypot(me.x - m.strike.x, me.y - m.strike.y) <= m.strike.radius)) {
     return warn("即将受击 · 走出红圈");
@@ -125,9 +118,28 @@ export function objective(me, s, home, seconds, build, hover, itemSpec) {
   if (s.isNight && s.monsters.some(m => m.houseId === home.id)) {
     return warn(home.durability ? "家门遇袭 · 左键攻击，避开红圈" : "住所失守 · 击退敌人后按 E 修理");
   }
-  if (!s.isNight && seconds <= 20) return warn("即将入夜 · 沿小地图金色标记返家");
+  const fallen = s.players.find(p=>p.downUntil>s.tick);
+  if (fallen) return warn(fallen.name+" 倒地 · "+Math.ceil((fallen.downUntil-s.tick)*TICK_MS/1000)+" 秒 · 沿红点靠近按 E 救援");
+  if (!s.isNight) {
+    const direct = Math.hypot(me.x-home.door.x,me.y-home.door.y);
+    const distance = Math.ceil(Math.max(direct,me.homeSteps || direct*1.3));
+    const eta = Math.ceil(distance/me.speed);
+    if (direct > 2 && seconds <= eta+15)
+      return warn("返家约 "+distance+" 格 · 预计 "+eta+" 秒 · 沿金标返回");
+  }
   const advice = supplyAdvice(me, s, seconds, itemSpec);
   if (advice) return warn(advice);
+  if (build) {
+    if (build === "upgrade") {
+      const hovered = hover && s.houses.find(h => h.ownerId === me.id && atHouse(h, hover.tileX, hover.tileY));
+      const target = hovered || home;
+      if (target.level >= HOUSING.levelCap) return tip(target.name + "已满级");
+      const cost = upgradeCost(target.level);
+      return tip(target.name + "升至 " + (target.level + 1) + " 级 · 木材 " + wood + "/" + cost.wood + "斤" +
+        (cost.stone ? "　石料 " + totalCount(me.inventory, "stone") + "/" + cost.stone + "斤" : ""));
+    }
+    return tip(BUILD[build].name + (build === "remove" ? " · 点选自己的木墙或营地帐篷" : " · 点选附近草地　木材 " + wood + "斤"));
+  }
   if (home.durability < home.maxDurability) return tip("回家按 E 修理 · 每次 1 斤木材或废铁");
   if (!me.equipment.mainHand) {
     const weapon = me.inventory.find(i => itemSpec(i.itemId)?.slot === "mainHand");

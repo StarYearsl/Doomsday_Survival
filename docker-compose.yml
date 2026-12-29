@@ -3,8 +3,13 @@ services:
     build: .
     ports:
       - "3001:3000"
+    volumes:
+      - world:/app/saves
     environment:
       PORT: "3000"
-      DAY_SECONDS: "120"
+      DAY_SECONDS: "300"
       NIGHT_SECONDS: "60"
       COUNTDOWN_SECONDS: "30"
+
+volumes:
+  world:

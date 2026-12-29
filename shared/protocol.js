@@ -19,6 +19,7 @@ export const ClientMsg = {
   BUILD: "build",
   SKILL: "skill",
   ORDER: "order",
+  REVIVE: "revive",
   JOIN: "join",
   RESYNC: "resync",
   SELECT_IDENTITY: "selectIdentity",

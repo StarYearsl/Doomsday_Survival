@@ -80,11 +80,19 @@ function send(payload) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
 }
 
+let roleCode;
 const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
 
 socket.addEventListener("message", (event) => {
   const msg = JSON.parse(event.data);
   if (msg.type === ServerMsg.WELCOME) state.playerId = msg.payload.playerId;
+  if (msg.type === "session") {
+    roleCode = msg.payload.token;
+    document.getElementById("restoreCode").value = "";
+    localStorage.setItem("survivor:"+msg.payload.name,roleCode);
+    localStorage.setItem("lastSurvivor",msg.payload.name);
+  }
+  if (msg.type === ServerMsg.WELCOME && msg.payload.resumed) state.joined = true;
   if (msg.type === ServerMsg.ERROR) {
     gathering = null;
     if (!state.joined) els.joinError.textContent = msg.payload.message;
@@ -131,9 +139,13 @@ socket.addEventListener("close", () => {
   els.joinBtn.textContent = "重新连接";
   els.joinBtn.onclick = () => location.reload();
 });
+els.nameInput.value = localStorage.getItem("lastSurvivor") || "";
 els.joinBtn.addEventListener("click", () => {
+  const name = els.nameInput.value.trim() || "幸存者";
   els.joinError.textContent = "";
-  send({ type: ClientMsg.JOIN, name: els.nameInput.value.trim() || "幸存者", sync: DELTA_PROTOCOL });
+  const code = document.getElementById("restoreCode").value.trim();
+  send({ type: ClientMsg.JOIN, name, token:code || localStorage.getItem("survivor:"+name),
+    restore:!!code, sync: DELTA_PROTOCOL });
 });
 
 els.houseChestBtn.addEventListener("click", () => send({ type: ClientMsg.OPEN_CHEST, kind: "house" }));
@@ -151,8 +163,11 @@ function openSettings(){
   els.settings.showModal();
 }
 document.getElementById("settingsBtn").onclick=openSettings;
+document.getElementById("backupCode").onclick=()=>{
+  if (roleCode) window.prompt("请私下保存角色码。持有者可以登录你的角色，请勿分享。",roleCode);
+};
 document.getElementById("exitGame").onclick=()=>{
-  if (!window.confirm("确定退出本局并返回主界面？退出后无法恢复本局角色。")) return;
+  if (!window.confirm("确定下线？用本浏览器和原昵称可继续。倒地倒计时不会暂停。")) return;
   socket.close(1000, "quit");
   location.reload();
 };
@@ -283,13 +298,12 @@ function onLobby(lobby) {
   state.joined = inMatch;
   if (!inMatch) {
     const busy = ["playing", "ended"].includes(lobby.phase);
-    els.joinBtn.disabled = busy || lobby.players.length >= lobby.maxPlayers;
+    els.joinBtn.disabled = lobby.phase === "ended" || lobby.players.length >= lobby.maxPlayers;
     network.textContent = "●　已连接　 /　" + lobby.players.length + " / " + lobby.maxPlayers + " 人　 ·　" + (busy ? "对局中" : "全员备齐后 " + lobby.countdownSeconds + " 秒出发");
     els.joinError.textContent = "";
     show("join");
-    if (lobby.phase === "playing" || lobby.phase === "ended") {
-      els.joinError.textContent = "本局已经开始";
-    }
+    els.joinBtn.textContent = lobby.phase === "playing" ? "继续角色 / 加入世界 →" : "进入集结大厅 →";
+    if (lobby.phase === "ended") els.joinError.textContent = "等待幸存者重开世界";
     return;
   }
   if (lobby.phase === "playing" || lobby.phase === "ended") return;
@@ -315,7 +329,7 @@ function onLobby(lobby) {
     digits.textContent = lobby.countdown;
     status.replaceChildren("全员就绪", digits, "秒后出发");
   } else if (!counting) {
-    status.textContent = "选择身份，打开住所宝箱和物资宝箱。全员完成后倒计时开始。";
+    status.textContent = lobby.late ? "选择身份并开启两个宝箱，立即进入当前世界。" : "选择身份，打开住所宝箱和物资宝箱。全员完成后倒计时开始。";
   }
   ensureIdentities(lobby);
   updateIdentityState(lobby);
@@ -534,6 +548,7 @@ function act(code) {
   if (!me?.alive || pack.opened()) return;
   const target = actionFor(me);
   if (!target) return notify("靠近松树、果丛、石堆、水边或家门再行动");
+  if (target.revive) return send({type:ClientMsg.REVIVE,targetId:target.revive});
   if (target.full) return els.bagBtn.click();
   if (target.dropId) return send({type:ClientMsg.PICKUP,id:target.dropId});
   if (code && (target.resource === TILE.FOREST || target.resource === TILE.WATER)) {
@@ -598,7 +613,7 @@ function guide(me, home, s, before, previous) {
     }
     if (gains.length) notify(gains.join("　"));
     else if (home.durability > oldHome?.durability) notify("住所耐久 +" + (home.durability - oldHome.durability));
-    else if (me.alive && s.day > previous.day) notify("守过第 " + previous.day + " 夜" + (me.points > before.points ? "　通用点 +1" : ""));
+    else if (me.alive && s.day > previous.day) notify("守过第 " + previous.day + " 夜");
     else if (me.hp < before.hp && me.lastDamage !== s.minor.name) notify(me.lastDamage + "　生命 −" + roundHp(before.hp - me.hp));
     else if (me.consumeAt > before.consumeAt) {
       const changes = [["hp","生命"],["hunger","饱食"],["thirst","饮水"]]
@@ -640,5 +655,5 @@ function drawRadar(s,me) {
   for (const h of s.houses) dot(h.cx,h.cy,h.ownerId===me.id?"#ffbc54":"#85eabd",5,h.ownerId===me.id&&!h.built);
   for (const d of s.drops) if (d.ownerId===me.id) dot(d.x,d.y,"#ffe6ad",3);
   for (const m of s.monsters) if (Math.hypot(m.x-me.x,m.y-me.y)<=me.vision) dot(m.x,m.y,"#ff6258",2);
-  for (const p of s.players) if (p.alive) dot(p.x,p.y,p.id===me.id?"white":p.team && p.team===me.team?"cyan":"#c7aaff",2.8,!!p.team && p.team===me.team);
+  for (const p of s.players) if (p.downUntil) dot(p.x,p.y,"#ff5454",4,true); else if (p.alive) dot(p.x,p.y,p.id===me.id?"white":p.team && p.team===me.team?"cyan":"#c7aaff",2.8,!!p.team && p.team===me.team);
 }
