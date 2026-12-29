@@ -1,0 +1,48 @@
+[
+  {
+    "id": "student",
+    "name": "学生",
+    "desc": "开局多 1 点通用技能点，擅长侦察和撤离。",
+    "stats": { "strength": 4, "agility": 7, "vision": 8 },
+    "maxHp": 100,
+    "extraPoints": 1,
+    "startItems": ["bottle_water", "canned_food"]
+  },
+  {
+    "id": "doctor",
+    "name": "医生",
+    "desc": "生命上限高，使用医疗品多恢复 25% 生命。",
+    "stats": { "strength": 4, "agility": 5, "vision": 6 },
+    "maxHp": 120,
+    "healingMul": 1.25,
+    "startItems": ["bandage", "bandage", "bottle_water"]
+  },
+  {
+    "id": "warrior",
+    "name": "战士",
+    "desc": "自带木棒，更容易额外抽到铁管或猎弓。",
+    "stats": { "strength": 8, "agility": 5, "vision": 5 },
+    "maxHp": 115,
+    "weaponLuck": 3,
+    "startItems": ["wood_club"]
+  },
+  {
+    "id": "worker",
+    "name": "工人",
+    "desc": "每次伐木多得 1 斤，修房额外恢复 8 耐久。",
+    "stats": { "strength": 6, "agility": 5, "vision": 5 },
+    "maxHp": 110,
+    "gatherBonus": 1,
+    "repairBonus": 8,
+    "startItems": ["scrap", "scrap", "bottle_water"]
+  },
+  {
+    "id": "hunter",
+    "name": "猎人",
+    "desc": "自带猎弓，远程攻击额外造成 2 点伤害。",
+    "stats": { "strength": 5, "agility": 6, "vision": 9 },
+    "maxHp": 105,
+    "rangedBonus": 2,
+    "startItems": ["bow", "dried_meat"]
+  }
+]

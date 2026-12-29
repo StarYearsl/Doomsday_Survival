@@ -1,0 +1,42 @@
+[
+  {
+    "id": "tent",
+    "name": "帐篷",
+    "weight": 40,
+    "defense": 1,
+    "safeRadius": 2,
+    "maxDurability": 60,
+    "size": 1,
+    "color": "#8a6a3b"
+  },
+  {
+    "id": "wood",
+    "name": "木屋",
+    "weight": 32,
+    "defense": 2,
+    "safeRadius": 3,
+    "maxDurability": 100,
+    "size": 2,
+    "color": "#7a5230"
+  },
+  {
+    "id": "brick",
+    "name": "砖房",
+    "weight": 20,
+    "defense": 3,
+    "safeRadius": 4,
+    "maxDurability": 150,
+    "size": 2,
+    "color": "#8b4a3a"
+  },
+  {
+    "id": "shelter",
+    "name": "小型避难所",
+    "weight": 8,
+    "defense": 5,
+    "safeRadius": 5,
+    "maxDurability": 220,
+    "size": 3,
+    "color": "#5d6b73"
+  }
+]

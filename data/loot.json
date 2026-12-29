@@ -1,0 +1,122 @@
+{
+  "supplyRolls": 4,
+  "entries": [
+    {
+      "id": "canned_food",
+      "weight": 18,
+      "min": 1,
+      "max": 2
+    },
+    {
+      "id": "dried_meat",
+      "weight": 12,
+      "min": 1,
+      "max": 2
+    },
+    {
+      "id": "bottle_water",
+      "weight": 18,
+      "min": 1,
+      "max": 2
+    },
+    {
+      "id": "bandage",
+      "weight": 10,
+      "min": 1,
+      "max": 2
+    },
+    {
+      "id": "wood",
+      "weight": 10,
+      "min": 2,
+      "max": 5
+    },
+    {
+      "id": "scrap",
+      "weight": 8,
+      "min": 1,
+      "max": 3
+    },
+    {
+      "id": "cloth_helmet",
+      "weight": 6,
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "cloth_armor",
+      "weight": 6,
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "cloth_legs",
+      "weight": 5,
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "grass_boots",
+      "weight": 5,
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "wood_club",
+      "weight": 7,
+      "min": 1,
+      "max": 1,
+      "weapon": true
+    },
+    {
+      "id": "pipe",
+      "weight": 4,
+      "min": 1,
+      "max": 1,
+      "weapon": true
+    },
+    {
+      "id": "bow",
+      "weight": 2,
+      "min": 1,
+      "max": 1,
+      "weapon": true
+    },
+    {
+      "id": "wood_shield",
+      "weight": 3,
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "stone_armor",
+      "weight": 3,
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "iron_helmet",
+      "weight": 2,
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "medkit",
+      "weight": 2,
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "stone_boots",
+      "weight": 3,
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "torch",
+      "weight": 4,
+      "min": 1,
+      "max": 1
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "doomsday-survival",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node scripts/survival-test.js && node --test scripts/balance-test.js scripts/sync-test.js scripts/multiday-test.js",
+    "postinstall": "node scripts/copy-vendor.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "three": "^0.172.0",
+    "ws": "^8.18.0"
+  }
+}

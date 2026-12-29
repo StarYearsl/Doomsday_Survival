@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>末日生存</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/catalog.css" />
+
+  </head>
+  <body>
+    <div id="app">
+      <section id="join" class="panel">
+        <p class="eyebrow">01 区　 /　 幸存者征召</p>
+        <h1>末日生存</h1>
+        <p class="lead">天黑之前找到补给，守住你的第一夜。</p>
+        <label>
+          昵称
+          <input id="nameInput" maxlength="12" placeholder="输入幸存者代号" />
+        </label>
+        <button id="joinBtn" type="button">进入集结大厅 <span aria-hidden="true">→</span></button><small id="network">正在连接营地…</small>
+        <button id="catalogOpen" class="catalog-open" type="button" aria-haspopup="dialog">物品图鉴 <span aria-hidden="true">→</span></button>
+        <p id="joinError" class="error"></p>
+      </section>
+
+      <section id="lobby" class="panel hidden">
+        <p class="eyebrow">01 区　 /　 出发准备</p>
+        <h1>集结大厅</h1>
+        <p id="lobbyStatus" class="lead">等待幸存者集结。全员抽完后倒计时 30 秒开始。</p>
+        <h2>01　选择身份</h2><div id="identityList" class="identity-list"></div>
+        <h2>02　领取补给</h2><div class="chest-row">
+          <button id="houseChestBtn" type="button">打开住所宝箱</button>
+          <button id="supplyChestBtn" type="button">打开物资宝箱</button>
+        </div>
+        <div id="chestResult" class="chest-result"></div>
+        <div id="loadout" class="loadout hidden">
+          <section>
+            <h2>启动住所</h2>
+            <div id="houseLoadout"></div>
+          </section>
+          <section>
+            <h2>启动物资</h2>
+            <ul id="supplyLoadout"></ul>
+          </section>
+        </div>
+        <h2 id="roster">同行者</h2><ul id="playerList"></ul>
+        <p id="lobbyError" class="error"></p>
+      </section>
+
+      <section id="play" class="play hidden">
+        <canvas id="board"></canvas>
+        <header class="hud">
+          <div>
+            <strong id="eraText">正常时代 · 晴朗</strong>
+            <span id="timeText">第 1 天 · 白天</span>
+            <span id="waveText"></span>
+          </div>
+          <div class="bars">
+            <label>生命 <meter id="hpBar" min="0" max="100" value="100"></meter></label>
+            <label>饱食 <meter id="hungerBar" min="0" max="100" value="100"></meter></label>
+            <label>饮水 <meter id="thirstBar" min="0" max="100" value="100"></meter></label>
+            <label>护甲 <meter id="armorBar" min="0" max="30" value="0"></meter></label>
+          </div>
+          <button id="settingsBtn" type="button" aria-label="游戏设置" aria-haspopup="dialog" title="游戏设置 (Esc)">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd" d="M8 0h4v3h3V2h2v2h1v2h-2v2h4v4h-4v2h2v2h-1v2h-2v-1h-3v3H8v-3H5v1H3v-2H2v-2h2v-2H0V8h4V6H2V4h1V2h2v1h3z M7 7v6h6V7z"/>
+            </svg><span>设置</span>
+          </button>
+        </header>
+        <dialog id="settings" aria-labelledby="settingsTitle">
+          <form method="dialog">
+            <header><h2 id="settingsTitle">游戏设置</h2><button aria-label="关闭设置" autofocus>✕</button></header>
+            <label>显示小地图<input type="checkbox" data-panel="radar" checked></label>
+            <label>显示行动提示<input type="checkbox" data-panel="objective" checked></label>
+            <label>显示聊天记录<input type="checkbox" data-panel="chatLog" checked></label>
+            <p><kbd>1–5</kbd> 选择物品　<kbd>F</kbd> 使用或装备</p>
+            <p><kbd>左键</kbd> 攻击　<kbd>WASD</kbd> 移动　<kbd>E</kbd> 行动</p>
+            <p>按住 <kbd>E</kbd> 连续伐木或取水。红圈内会受伤，金色倒三角标记攻宅怪。</p>
+            <p><kbd>Tab</kbd> 背包　<kbd>B</kbd> 建造</p>
+            <small>设置自动保存到本机。多人对局不会暂停。</small>
+            <button class="resume">继续游戏 [Esc]</button>
+            <button type="button" id="exitGame">退出游戏</button>
+          </form>
+        </dialog>
+        <div id="objective"></div>
+        <canvas id="radar" width="160" height="160" aria-label="地图，白点为自己，金色为家，红点为野怪"></canvas>
+        <div id="buildBar" class="hidden"></div>
+        <div id="quick"></div>
+        <aside id="bagPanel" class="bag hidden">
+          <button id="closeBag" aria-label="关闭">✕</button>
+          <nav><button id="gearTab">装备背包</button><button id="craftTab">制作</button><button id="partyTab">组队交易</button></nav>
+          <div id="gearPage">
+            <div class="kit">
+              <section><h2>防具</h2><div id="equipSlots"></div></section>
+              <section class="portrait"><strong id="who"></strong><div id="doll"></div><small id="combat"></small></section>
+              <section><h2>武器</h2><div id="weapons"></div></section>
+            </div>
+            <div id="stats"></div>
+            <h2 id="capacity"></h2>
+            <div id="bagList"></div>
+            <div id="detail" aria-live="polite"></div>
+          </div>
+          <div id="craftPage" class="hidden">
+            <h2>物品制作</h2>
+            <small>持有量 / 所需量 · 铁质及以下默认解锁。击杀怪物可获得钢制装备图纸。</small>
+            <div id="craftFilters">
+              <button data-kind="all">全部</button><button data-kind="supply">补给</button>
+              <button data-kind="weapon">武器盾牌</button><button data-kind="armor">防具</button>
+              <label><input type="checkbox" id="readyOnly">仅可制作</label>
+            </div>
+            <div id="recipes"></div>
+          </div>
+          <div id="partyPage" class="hidden">
+            <h2>幸存者</h2><div id="peers"></div>
+            <div id="exchange">
+              <h2>整组交换</h2>
+              <label>交易对象<select id="partner"></select></label>
+              <label>我付出<select id="give"></select></label>
+              <label>我换回<select id="want"></select></label>
+              <button id="trade">发送报价</button>
+            </div>
+            <h2>邀请与报价</h2><div id="offers"></div>
+          </div>
+        </aside>
+        <div class="chat-box">
+          <div id="chatLog"></div>
+          <form id="chatForm">
+            <input id="chatInput" maxlength="80" placeholder="按 Enter 聊天" />
+          </form>
+        </div>
+        <div class="move-pad" aria-label="移动">
+          <button type="button" data-dx="0" data-dy="-1" aria-label="上">▲</button>
+          <button type="button" data-dx="-1" data-dy="0" aria-label="左">◀</button>
+          <button type="button" data-dx="1" data-dy="0" aria-label="右">▶</button>
+          <button type="button" data-dx="0" data-dy="1" aria-label="下">▼</button>
+        </div>
+        <div class="touch-pad">
+          <button type="button" id="actBtn">行动 [E]</button>
+          <button id="buildBtn">建造 [B]</button><button id="socialBtn">组队交易</button><button type="button" id="bagBtn">背包 [Tab]</button>
+        </div>
+
+        <div id="result" class="result hidden">
+          <h2 id="resultTitle">本局结束</h2>
+          <p id="resultStats"></p>
+          <button id="restartBtn" type="button">返回大厅</button>
+        </div>
+        <p id="playError" class="error play-error"></p>
+      </section>
+    </div>
+    <dialog id="catalogDialog" aria-labelledby="catalogTitle">
+      <header class="catalog-header">
+        <div><p class="catalog-eyebrow">SURVIVAL FIELD GUIDE / 生存手册</p><h2 id="catalogTitle">物品图鉴</h2><p>材料按斤计量，其他物品按数量计算。消耗品效果按单次使用计算。</p></div>
+        <button id="catalogClose" type="button" aria-label="关闭物品图鉴">✕</button>
+      </header>
+      <nav id="catalogFilters" class="catalog-filters" aria-label="物品分类"></nav>
+      <p id="catalogStatus" class="catalog-status" role="status"></p>
+      <div class="catalog-body">
+        <nav id="catalogSub" class="catalog-filters" aria-label="物品小类"></nav>
+        <div id="catalogGrid" class="catalog-grid"></div>
+      </div>
+    </dialog>
+    <script type="module" src="/catalog.js"></script>
+    <script type="module" src="/client.js"></script>
+  </body>
+</html>

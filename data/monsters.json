@@ -1,0 +1,28 @@
+[
+  {
+    "id": "shambler",
+    "name": "游荡者",
+    "hp": 32,
+    "damage": 8,
+    "houseDamage": 5,
+    "interval": 2,
+    "windup": 0.55,
+    "speed": 1.85,
+    "retaliate": 3,
+    "loot": { "blueprint": 0.15, "stat": 0.14, "materials": ["wood","stone","stone","scrap","scrap"], "min": 1, "max": 2 },
+    "aggro": 7
+  },
+  {
+    "id": "brute",
+    "name": "砸门者",
+    "hp": 52,
+    "damage": 13,
+    "houseDamage": 8,
+    "interval": 2.25,
+    "windup": 0.8,
+    "speed": 1.6,
+    "impact": 0.5,
+    "loot": { "blueprint": 0.30, "stat": 0.24, "materials": ["scrap"], "min": 2, "max": 3 },
+    "aggro": 6
+  }
+]

@@ -1,0 +1,51 @@
+{
+  "major": [
+    {
+      "id": "normal",
+      "name": "正常时代",
+      "days": 3,
+      "hungerMul": 1,
+      "thirstMul": 1,
+      "moveMul": 1,
+      "regenMul": 1
+    },
+    {
+      "id": "frozen",
+      "name": "冰封时代",
+      "days": 2,
+      "hungerMul": 1.35,
+      "thirstMul": 1.2,
+      "moveMul": 0.82,
+      "regenMul": 0.7
+    },
+    {
+      "id": "scorching",
+      "name": "炙热时代",
+      "days": 2,
+      "hungerMul": 1.1,
+      "thirstMul": 1.55,
+      "moveMul": 0.92,
+      "regenMul": 0.6
+    }
+  ],
+  "minor": [
+    {
+      "id": "clear",
+      "name": "晴朗",
+      "visionDelta": 0,
+      "outdoorDamage": 0
+    },
+    {
+      "id": "fog",
+      "name": "迷雾",
+      "visionDelta": -3,
+      "outdoorDamage": 0
+    },
+    {
+      "id": "storm",
+      "name": "雷雨",
+      "visionDelta": -1,
+      "outdoorDamage": 0.5
+    }
+  ]
+}

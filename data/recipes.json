@@ -1,0 +1,134 @@
+{
+  "wood_club": {
+    "wood": 2
+  },
+  "torch": {
+    "wood": 1,
+    "stone": 1
+  },
+  "pipe": {
+    "scrap": 3
+  },
+  "machete": {
+    "wood": 1,
+    "stone": 2,
+    "scrap": 5
+  },
+  "bow": {
+    "wood": 5,
+    "stone": 2,
+    "scrap": 2
+  },
+  "bottle_water": {
+    "dirty_water": 1,
+    "wood": 1
+  },
+  "canned_food": {
+    "berries": 2,
+    "scrap": 1
+  },
+  "dried_meat": {
+    "raw_meat": 1,
+    "wood": 1
+  },
+  "bandage": {
+    "berries": 1,
+    "wood": 1
+  },
+  "medkit": {
+    "bandage": 2,
+    "bottle_water": 1,
+    "scrap": 1
+  },
+  "grass_helmet": {
+    "wood": 1
+  },
+  "cloth_helmet": {
+    "wood": 2,
+    "berries": 1
+  },
+  "stone_helmet": {
+    "wood": 1,
+    "stone": 2
+  },
+  "iron_helmet": {
+    "wood": 1,
+    "scrap": 3
+  },
+  "steel_helmet": {
+    "stone": 2,
+    "scrap": 5
+  },
+  "grass_armor": {
+    "wood": 2
+  },
+  "cloth_armor": {
+    "wood": 3,
+    "berries": 1
+  },
+  "stone_armor": {
+    "wood": 1,
+    "stone": 3
+  },
+  "iron_armor": {
+    "wood": 1,
+    "scrap": 4
+  },
+  "steel_armor": {
+    "stone": 2,
+    "scrap": 6
+  },
+  "grass_legs": {
+    "wood": 1
+  },
+  "cloth_legs": {
+    "wood": 2,
+    "berries": 1
+  },
+  "stone_legs": {
+    "wood": 1,
+    "stone": 2
+  },
+  "iron_legs": {
+    "wood": 1,
+    "scrap": 3
+  },
+  "steel_legs": {
+    "stone": 2,
+    "scrap": 5
+  },
+  "grass_boots": {
+    "wood": 1
+  },
+  "cloth_boots": {
+    "wood": 2,
+    "berries": 1
+  },
+  "stone_boots": {
+    "wood": 1,
+    "stone": 2
+  },
+  "iron_boots": {
+    "wood": 1,
+    "scrap": 3
+  },
+  "steel_boots": {
+    "stone": 2,
+    "scrap": 5
+  },
+  "wood_shield": {
+    "wood": 1
+  },
+  "stone_shield": {
+    "wood": 2,
+    "stone": 3
+  },
+  "iron_shield": {
+    "wood": 1,
+    "scrap": 3
+  },
+  "steel_shield": {
+    "stone": 2,
+    "scrap": 5
+  }
+}
